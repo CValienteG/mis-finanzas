@@ -1688,7 +1688,12 @@ function loanOperationForm(kind,existing,pre={}){
       const preferred=[keep,t.acc,kindAccount(kind)].find(id=>list.some(a=>a.id===id));q('#sAcc').innerHTML=options(list,preferred);
       q('#sAccountHint').textContent=!list.length?'Agrega una cuenta en la moneda de esta deuda para registrar el pago.':!borrowing?'La cuenta y la deuda deben usar la misma moneda.':'';}
     function data(){const total=r2(+q('#sAmt').value),fee=r2(+q('#sFee').value||0),d=selectedDebt(),a=acc(q('#sAcc').value);
-      return {total,fee,d,a,principal:borrowing?total:r2(total-fee-otherInterest),person:borrowing?selectedPerson():null};}
+      const raw=borrowing?total:r2(total-fee-otherInterest);
+      // En un préstamo con cuotas (cuenta de préstamo), lo que pagas por encima de lo pendiente son intereses acumulados, no saldo a favor.
+      // Con personas se sigue pidiendo confirmar el pago de más. Si el exceso es muy grande, también se pide confirmar (puede ser un error de digitación).
+      const loan=!borrowing&&!!d&&!d.person,auto=loan&&raw>d.remaining+0.005?r2(raw-d.remaining):0;
+      const confirmNeeded=!borrowing&&!!d&&(d.person?raw>d.remaining+0.005:auto>Math.max(50,d.remaining*.05));
+      return {total,fee,d,a,auto,confirmNeeded,principal:auto?r2(raw-auto):raw,person:borrowing?selectedPerson():null};}
     function update(){const x=data(),cur=x.a?.currency||x.d?.currency||'PEN';q('#sCur').textContent=cur==='USD'?'US$':'S/';
       if(borrowing){const name=x.person?.name||q('#sPerson').value.trim()||'esa persona';q('#sPersonNew').classList.toggle('hidden',!!x.person||!q('#sPerson').value.trim());
         q('#sConfirm').textContent=`Entra ${money(x.total,cur)} a ${x.a?.name||'tu cuenta'} · Le deberás ${money(x.total,cur)} a ${name}`+(x.fee?` · La comisión de ${money(x.fee,cur)} cuenta como gasto de Finanzas · En tu cuenta quedan ${money(x.total-x.fee,cur)} del préstamo.`:'.');
@@ -1696,9 +1701,10 @@ function loanOperationForm(kind,existing,pre={}){
         const reduction=Math.max(0,Math.min(x.principal,x.d?.remaining||0));
         let msg=`Sale ${money(x.total,cur)} de ${x.a?.name||'tu cuenta'} · Tu deuda con ${x.d?.name||'quien te prestó'} baja ${money(reduction,cur)}`;
         if(x.fee+otherInterest)msg+=` · ${money(x.fee+otherInterest,cur)} de interés cuenta como gasto de Finanzas`;
+        if(x.auto)msg+=` · ${money(x.auto,cur)} son intereses acumulados de este préstamo y cuentan como gasto de Finanzas (no es saldo a favor)`;
         if(x.d&&x.principal>=x.d.remaining-0.005)msg+=' · Con esto terminas de pagar';
-        const over=!!x.d&&x.principal>x.d.remaining+0.005;q('#sOverpay').classList.toggle('hidden',!over);
-        if(over)msg+=` · Pagas ${money(x.principal-x.d.remaining,cur)} de más; quedará como saldo a favor. Confírmalo para guardar`;
+        const over=!!x.d&&x.confirmNeeded;q('#sOverpay').classList.toggle('hidden',!over);
+        if(over)msg+=x.auto?` · Es bastante más de lo pendiente: revisa el monto y confírmalo para guardar`:` · Pagas ${money(x.principal-x.d.remaining,cur)} de más; quedará como saldo a favor. Confírmalo para guardar`;
         const key=JSON.stringify([q('#sDebt').value,x.d?.remaining,x.total,x.fee,q('#sAcc').value]);if(key!==approvalKey){q('#sOverpayOk').checked=false;approvalKey=key;}
         q('#sConfirm').textContent=msg+'.';
       }
@@ -1712,7 +1718,7 @@ function loanOperationForm(kind,existing,pre={}){
       if(!Number.isFinite(x.fee)||x.fee<0||x.principal<0||borrowing&&x.fee>x.total)return fail(borrowing?'La comisión debe estar entre cero y el monto del préstamo.':'El interés no puede superar el pago total.');
       if(borrowing&&!q('#sPerson').value.trim())return fail('Escribe quién te prestó.');
       if(!borrowing&&(!x.d||x.a.currency!==x.d.currency))return fail('Elige una deuda y una cuenta en la misma moneda.');
-      if(!borrowing&&x.principal>x.d.remaining+0.005&&(!q('#sOverpayOk').checked||approvalKey!==JSON.stringify([q('#sDebt').value,x.d.remaining,x.total,x.fee,q('#sAcc').value]))){update();return fail('Revisa el pago de más y marca la confirmación antes de guardar.');}
+      if(!borrowing&&x.confirmNeeded&&(!q('#sOverpayOk').checked||approvalKey!==JSON.stringify([q('#sDebt').value,x.d.remaining,x.total,x.fee,q('#sAcc').value]))){update();return fail('Revisa el pago de más y marca la confirmación antes de guardar.');}
       if(borrowing&&existing){const paid=S.tx.filter(z=>z.rel===t.id&&txKind(z)==='pago_deuda');
         if(paid.some(z=>z.person!==x.person?.id||txCurrency(z)!==x.a.currency)||paid.reduce((s,z)=>s+z.amount,0)>x.total+0.005)return fail('Este préstamo ya tiene pagos. Conserva la persona y moneda, y un monto que cubra lo pagado.');}
       const i=existing?S.tx.findIndex(z=>z.id===t.id):-1;if(existing&&i<0)return fail('Este registro se eliminó en otro equipo. Cierra y revisa los movimientos.');
@@ -1721,7 +1727,7 @@ function loanOperationForm(kind,existing,pre={}){
       const o={...existing,id:t.id||uid(),kind,type:'transfer',date:q('#sDate').value||nowLocal(),acc:x.a.id,currency:x.a.currency,amount:x.principal,pen:toPEN(x.principal,x.a.currency),note:q('#sNote').value.trim()};
       delete o.to;delete o.toAmount;delete o.person;delete o.rel;
       if(borrowing){o.person=person.id;o.dueDate=q('#sDue').value||null;}else if(x.d.person){o.person=x.d.person;o.rel=x.d.rel;}else{o.to=x.d.to;o.toAmount=x.principal;}
-      const legs=oldLegs.map(l=>({...l}));if(x.fee>0){const labels=chargeIndex>=0?{cat:oldLegs[chargeIndex].cat,sub:oldLegs[chargeIndex].sub}:financeCategory(role),leg={...(chargeIndex>=0?oldLegs[chargeIndex]:{}),acc:x.a.id,amount:x.fee,currency:x.a.currency,role,...labels};if(chargeIndex>=0)legs[chargeIndex]=leg;else legs.push(leg);}else if(chargeIndex>=0)legs.splice(chargeIndex,1);
+      const legs=oldLegs.map(l=>({...l}));const feeTotal=r2(x.fee+x.auto);if(feeTotal>0){const labels=chargeIndex>=0?{cat:oldLegs[chargeIndex].cat,sub:oldLegs[chargeIndex].sub}:financeCategory(role),leg={...(chargeIndex>=0?oldLegs[chargeIndex]:{}),acc:x.a.id,amount:feeTotal,currency:x.a.currency,role,...labels};if(chargeIndex>=0)legs[chargeIndex]=leg;else legs.push(leg);}else if(chargeIndex>=0)legs.splice(chargeIndex,1);
       if(legs.length||existing?.legs)o.legs=legs;
       storeMovement(o,m,isNew?null:t.id);sortTx();save();rememberAccount(kind,x.a.id);finishRegistration();render();toast('Guardado');};
     if(!isNew)q('#sDelete').onclick=async()=>{if(S.tx.some(z=>z.rel===t.id))return q('#sErr').textContent='Primero elimina los pagos vinculados a este préstamo.';
