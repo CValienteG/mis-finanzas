@@ -1695,6 +1695,7 @@ function loanOperationForm(kind,existing,pre={}){
       const confirmNeeded=!borrowing&&!!d&&(d.person?raw>d.remaining+0.005:auto>Math.max(50,d.remaining*.05));
       return {total,fee,d,a,auto,confirmNeeded,principal:auto?r2(raw-auto):raw,person:borrowing?selectedPerson():null};}
     function update(){const x=data(),cur=x.a?.currency||x.d?.currency||'PEN';q('#sCur').textContent=cur==='USD'?'US$':'S/';
+      {const feeEl=q('#sFee');if(feeEl){const had=feeEl.dataset.auto;feeEl.dataset.auto=x.auto||0;if(had!==feeEl.dataset.auto)m.engine?.refresh();}}
       if(borrowing){const name=x.person?.name||q('#sPerson').value.trim()||'esa persona';q('#sPersonNew').classList.toggle('hidden',!!x.person||!q('#sPerson').value.trim());
         q('#sConfirm').textContent=`Entra ${money(x.total,cur)} a ${x.a?.name||'tu cuenta'} · Le deberás ${money(x.total,cur)} a ${name}`+(x.fee?` · La comisión de ${money(x.fee,cur)} cuenta como gasto de Finanzas · En tu cuenta quedan ${money(x.total-x.fee,cur)} del préstamo.`:'.');
       }else{const info=x.d?.info;q('#sDebtInfo').textContent=x.d?`Pendiente: ${money(x.d.remaining,x.d.currency)}${info?.ok?` · Vence ${fmtD(info.nextDue)}`:''}`:'';q('#sQuotaKinds').classList.toggle('hidden',!info?.ok);q('#sQuota').textContent=info?.ok?`Cuota (${money(info.cuota,cur)})`:'Cuota';
@@ -1926,6 +1927,7 @@ function mountRegistration(m,kind,t,pre){
  const currencyNow=()=>basic&&kind!=='transfer'?currency:acc(q('#'+ids.cuenta)?.value)?.currency||'PEN';
  function value(f){const el=q('#'+ids[f]);if(!el)return '';if(f==='monto')return el.value?currencyAmount(+el.value,currencyNow()):'Escribe el monto';
  if(f==='categoria')return displayLabel(q('#fCat')?.value)||'Elige una categoría';if(f==='subcategoria')return displayLabel(q('#fSub')?.value)||'Opcional';
+ if(f==='interes'&&+el.dataset.auto>0)return currencyAmount(r2((+el.value||0)+ +el.dataset.auto),currencyNow())+' · calculado';
  if(el.tagName==='SELECT')return el.selectedOptions[0]?.textContent.replace(/\(USD\)/g,'(US$)')||'Elige';
  if(f==='fecha')return el.value?fmtD(el.value.slice(0,10),{day:'numeric',month:'long',year:'numeric'}):'Hoy';return el.value||'Opcional';}
  function refresh(){if(!m.isConnected)return;rows.innerHTML=fields.map(f=>`<button class="engine-row" type="button" data-field="${f}"><span>${labels[f]}</span><b>${esc(value(f))}</b>${ic('chev')}</button>`).join('');

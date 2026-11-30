@@ -8,6 +8,7 @@ const {start,create,assert}=require('../helpers');const seed=require('./seed');
   await p.evaluate(v=>{const a=document.querySelector('#sAmt');a.value=v;a.dispatchEvent(new Event('input',{bubbles:true}));},amt);await p.waitForTimeout(100);};
  // 1) Exceso chico: intereses acumulados, sin pedir confirmación.
  await open('4437.29');
+ await p.waitForTimeout(100);assert.match(await p.evaluate(()=>document.querySelector('[data-field="interes"] b').textContent),/28\.10 · calculado/);
  const msg=await p.textContent('#sConfirm');assert.match(msg,/28\.10 son intereses acumulados/);assert.ok(!/saldo a favor\. Conf/.test(msg),msg);
  assert.equal(await p.evaluate(()=>document.querySelector('#sOverpay').classList.contains('hidden')),true);
  await p.evaluate(()=>document.querySelector('#sSave').click());await p.waitForTimeout(200);
