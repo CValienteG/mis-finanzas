@@ -1362,7 +1362,7 @@ function vAjustes(){
     <div class="row"><div class="txt"><b>Borrar datos de este equipo</b><span>No se puede deshacer.</span></div><button class="btn danger" data-act="wipe">Borrar</button></div>
   </div>
   <p class="note"><b>Tu privacidad:</b> todo se cifra con tu contraseña antes de guardarse o subirse. La app solo se conecta a tu cuenta de GitHub y tu contraseña nunca sale de tus equipos.</p>
-  <h2 class="sect neg">Zona de peligro</h2><div class="card"><h3>Empezar de cero</h3><p>Vacía tus cuentas y registros en todos tus equipos, conservando tu contraseña y la sincronización. Puedes elegir una plantilla privada.</p><button class="btn danger" data-act="startOver">Empezar de cero</button></div>`;
+  <h2 class="sect neg">Zona de peligro</h2><div class="card"><h3>Empezar de cero</h3><p>Vacía tus cuentas y registros en todos tus equipos, conservando tu contraseña y la sincronización. Puedes elegir una plantilla privada.</p><button class="btn danger" data-act="startOver">Empezar de cero</button></div><div class="card"><h3>Poner montos en cero</h3><p>Borra tus movimientos y deja en 0 todos los saldos y deudas. Conserva cuentas, categorías, personas, pagos fijos, metas y presupuesto.</p><button class="btn danger" data-act="zeroAmounts">Poner en cero</button></div>`;
 }
 
 document.addEventListener('change',e=>{
@@ -2850,7 +2850,7 @@ async function doAct(d){
     case 'installApp':if(window.__installPrompt){const p=window.__installPrompt;window.__installPrompt=null;p.prompt();try{await p.userChoice;}catch(_){}render();}break;
     case 'backup':await doBackup();break;
     case 'loadBalances':loadBalancesForm();break;
-    case 'startOver':startOverForm();break;
+    case 'startOver':startOverForm();break;case 'zeroAmounts':zeroAmountsForm();break;
     case 'restore':case 'restoreFromLock':$('#fileBackup').value='';$('#fileBackup').click();break;
     case 'importXlsx':$('#fileXlsx').value='';$('#fileXlsx').click();break;
     case 'exportCsv':downloadCsv(filteredTx(),`movimientos-${ui.month}.csv`);break;
@@ -3036,6 +3036,46 @@ function startOverForm(){
         render();openModal(`<h2>Listo, empezaste de cero</h2><p>Ahora pon el saldo real de cada cuenta y los datos de tus tarjetas.</p><p>${S.sync?.token?(SYNC.st==='ok'?'Tus equipos ya pueden recibir el cambio.':'El cambio está guardado en esta PC. Falta sincronizar: revisa la conexión y toca Sincronizar.'): 'La sincronización no estaba activada.'}</p><div class="actions"><button class="btn primary" id="resetAccounts">Llenar mis cuentas</button></div>`,el=>el.querySelector('#resetAccounts').onclick=()=>{closeModal();ui.tab='cuentas';render();});
       }catch(e){if(m.isConnected)q('#resetErr').textContent=committed?'El cambio se guardó; vuelve a abrir la app y revisa la sincronización.':'No se borró nada. '+e.message;}
       finally{$('#app').inert=false;busy=false;if(m.isConnected){q('#resetCancel').disabled=false;q('#resetFile').disabled=false;q('#resetConfirm').disabled=false;update();}}};
+  });
+}
+/* ---------- Montos en cero: conserva la estructura y borra los movimientos ---------- */
+// Deja en 0 los saldos de cuentas, tarjetas, préstamos, personas y lo aportado a la bonificación.
+// Conserva cuentas, categorías, personas, pagos fijos, metas, presupuesto, comprobantes y los datos de
+// tarjetas y préstamos (línea, corte, pago, cuota). Los movimientos se retiran para siempre (del = MAX).
+function zeroAmountsPlan(state,now=Date.now()){
+ const next=structuredClone(state),bump=o=>{o.u=Math.max(now,(o.u||0)+1);};next.del={...(next.del||{})};
+ const keep=t=>t.kind==='comprobante',gone=(next.tx||[]).filter(t=>!keep(t)),done=new Map();
+ for(const t of gone){next.del[t.id]=Number.MAX_SAFE_INTEGER;if(t.fijo&&t.per){if(!done.has(t.fijo))done.set(t.fijo,new Set());done.get(t.fijo).add(t.per);}}
+ next.tx=(next.tx||[]).filter(keep);
+ let accounts=0;for(const a of next.accounts||[]){const before=JSON.stringify([a.initial,a.debt?.statementByCut,a.debt?.minimumByCut,a.education,a.checkedAt]);
+  a.initial=0;delete a.checkedAt;if(a.debt){delete a.debt.statementByCut;delete a.debt.minimumByCut;}
+  for(const c of Object.values(a.education?.cycles||{}))if(c&&typeof c==='object')c.initial=0;
+  if(JSON.stringify([a.initial,a.debt?.statementByCut,a.debt?.minimumByCut,a.education,a.checkedAt])!==before)accounts++;bump(a);}
+ // Lo que ya estaba registrado de un pago fijo sigue contando como hecho, para que no vuelva como atrasado.
+ let fijos=0;for(const f of next.fijos||[]){const pers=done.get(f.id);if(!pers)continue;f.skips=[...new Set([...(f.skips||[]),...pers])].sort();bump(f);fijos++;
+  next.recurring??=[];const id='mf-fijo-'+f.id,i=next.recurring.findIndex(r=>r.id===id),rec={id,mfModel:'fijo',value:structuredClone(f),u:f.u};if(i<0)next.recurring.push(rec);else next.recurring[i]=rec;}
+ next.settings={...next.settings};delete next.settings.checkedAt;bump(next.settings);
+ return {next,removed:gone.length,kept:next.tx.length,accounts:(next.accounts||[]).length,people:(next.people||[]).filter(p=>!p.archived).length,fijos:(next.fijos||[]).filter(f=>!f.del).length,metas:(next.recurring||[]).filter(r=>r.mfModel==='meta'&&r.value&&!r.value.del).length};
+}
+function zeroAmountsForm(){const p=zeroAmountsPlan(S);
+  openModal(`<h2>Poner montos en cero</h2><p>Se borrarán tus <b>${p.removed} movimientos</b> y quedarán en S/ 0.00 todas tus cuentas, tarjetas, préstamos, lo que te deben y lo que debes, en este equipo y en tu celular.</p>
+    <p>Se mantienen: ${p.accounts} cuentas (con línea, corte, pago y cuota), categorías, ${p.people} personas y empresas, ${p.fijos} pagos fijos, metas, presupuesto${p.kept?` y ${p.kept} comprobantes de la bonificación`:''}.</p><p>Antes se descarga un respaldo cifrado, por si acaso.</p>
+    <div class="field"><label for="zeroConfirm">Escribe CERO para confirmar</label><input class="input" id="zeroConfirm" autocomplete="off" spellcheck="false"></div><div class="err" id="zeroErr" role="alert"></div>
+    <div class="actions"><button class="btn" id="zeroCancel">Cancelar</button><button class="btn" style="background:var(--neg);border-color:var(--neg);color:var(--card);white-space:normal;min-height:44px" id="zeroGo" disabled>Poner en cero</button></div>`,m=>{
+    const q=s=>m.querySelector(s);let busy=false;const update=()=>q('#zeroGo').disabled=busy||q('#zeroConfirm').value.trim().toUpperCase()!=='CERO';
+    q('#zeroCancel').onclick=closeModal;q('#zeroConfirm').oninput=update;
+    q('#zeroGo').onclick=async()=>{if(busy||q('#zeroConfirm').value.trim().toUpperCase()!=='CERO')return;
+      if(IS_NATIVE){q('#zeroErr').textContent='Hazlo desde Edge en tu PC para descargar el respaldo. Después sincroniza el celular.';return;}
+      busy=true;update();q('#zeroCancel').disabled=true;q('#zeroConfirm').disabled=true;$('#app').inert=true;let committed=false;
+      try{await syncBeforeDataChange();const original=S;await doBackup();clearTimeout(saveTimer);
+        if(S!==original||!KEY||!m.isConnected)throw new Error('La app se bloqueó o cerraste la confirmación. Vuelve a abrirla antes de continuar.');
+        const plan=zeroAmountsPlan(S),next=plan.next;
+        const vault=await sealWith(KEY,SALT,next);if(S!==original||!KEY||!m.isConnected)throw new Error('La app cambió. Vuelve a intentarlo.');
+        if(!lsSet(VAULT_KEY,JSON.stringify(vault)))throw new Error('No se pudo guardar. No se borró nada; revisa el espacio del navegador.');
+        S=next;committed=true;sortTx();takeSnap();await persist();clearTimeout(SYNC.timer);await syncNow();
+        if(!S)return;render();openModal(`<h2>Listo: todo en S/ 0.00</h2><p>Se borraron ${plan.removed} movimientos. Tus cuentas, personas, pagos fijos y categorías siguen ahí.</p><p>${S.sync?.token?(SYNC.st==='ok'?'Tu celular lo verá al sincronizar.':'El cambio está guardado en esta PC. Falta sincronizar: revisa la conexión y toca Sincronizar.'):'La sincronización no estaba activada.'}</p><div class="actions"><button class="btn primary" id="zeroDone">Ver mis cuentas</button></div>`,el=>el.querySelector('#zeroDone').onclick=()=>{closeModal();ui.tab='cuentas';render();});
+      }catch(e){if(m.isConnected)q('#zeroErr').textContent=committed?'El cambio se guardó; vuelve a abrir la app y revisa la sincronización.':'No se borró nada. '+e.message;}
+      finally{$('#app').inert=false;busy=false;if(m.isConnected){q('#zeroCancel').disabled=false;q('#zeroConfirm').disabled=false;update();}}};
   });
 }
 function download(name,text,type){
