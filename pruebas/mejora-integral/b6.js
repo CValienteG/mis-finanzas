@@ -4,7 +4,7 @@ const {start,create,assert}=require('../helpers');const seed=require('./seed');
 (async()=>{const env=await start();try{const p=await env.page({viewport:{width:360,height:780},colorScheme:'dark',deviceScaleFactor:1.5,isMobile:true,hasTouch:true});
  await p.clock.setFixedTime(new Date('2026-11-22T15:00:00Z'));await p.reload();await create(p);await seed(p);
  await p.evaluate(()=>{const g=(id,note)=>({id,kind:'gasto',type:'gasto',acc:'b1',amount:10,currency:'PEN',pen:10,cat:'HIJA',sub:'ALIMENTACIÓN › VÍVERES',date:'2026-11-21T10:00',note,u:1});S.tx.push(g('n1','EVENTO NAVIDAD'),g('n2','Quesos plaza'),g('n3','Quesos plaza'));sortTx();save();document.querySelectorAll('.toast').forEach(t=>t.remove());});
- await p.click('.fab');await p.waitForSelector('.keypad');await p.evaluate(()=>document.querySelector('[data-field="nota"]').click());await p.waitForSelector('#fNote:focus, #sNote:focus');
+ await p.evaluate(()=>txForm());await p.waitForSelector('.keypad');await p.evaluate(()=>document.querySelector('[data-field="nota"]').click());await p.waitForSelector('#fNote:focus, #sNote:focus');
  const id=await p.evaluate(()=>document.activeElement.id);
  assert.equal(await p.evaluate(()=>document.activeElement.getAttribute('list')),null,'el campo no debe usar la lista nativa');
  // sin escribir: muestra las notas más usadas

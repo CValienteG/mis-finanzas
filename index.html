@@ -628,6 +628,31 @@ header.top .iconbtn.on{color:var(--accent)}
 /* páginas internas */
 .pagehead{margin:10px 0 6px}
 .pagehead .back{background:none;border:0;color:var(--ink)}
+.quick{gap:0;padding-top:10px}
+.quick>.screen-back{display:none}
+.quick .sheethead{margin-bottom:4px}.quick .sheethead h2{font-size:20px;margin:0}
+.quick .situation-tabs{margin:4px 0 10px}
+.quick-say{display:block}.quick-say input{width:100%;min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);padding:10px 12px;font-size:16px}
+.quick-say input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.quick-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0 6px}
+.quick-amount{display:flex;align-items:baseline;gap:6px;min-width:0}.quick-amount span{color:var(--muted);font-size:18px}.quick-amount b{font-size:32px;font-weight:650;overflow-wrap:anywhere}
+.quick-cur{flex:none;width:112px;margin:0}
+.quick-meta{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.quick-pill{position:relative;display:inline-flex;align-items:center;gap:4px;min-height:36px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);font-size:13px;color:var(--muted);cursor:pointer;max-width:100%}
+.quick-pill b{color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quick-pill select,.quick-pill input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.quick-pill:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.quick-note{font-size:13px;color:var(--muted);margin:0 0 6px}
+.quick-band{display:flex;justify-content:space-between;align-items:center;background:var(--band);margin:4px -16px 0;padding:7px 16px;font-size:13px;border-bottom:1px solid var(--line)}
+.quick-sugs{display:grid;grid-template-columns:1fr 1fr;margin:0 -16px}
+.quick-sug{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:2px;min-height:50px;padding:6px 16px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;color:var(--ink)}
+.quick-sug:nth-child(odd){border-right:1px solid var(--line)}
+.quick-sug b{font-size:15px;font-weight:600}.quick-sug span{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.quick-sug.top{box-shadow:inset 3px 0 0 var(--accent)}.quick-sug.top b{color:var(--accent)}
+.quick-sug:active{background:var(--band)}
+.quick-links{display:flex;justify-content:space-between;padding:6px 0}
+.quick-keys{position:sticky;bottom:0;background:var(--bg);margin:auto 0 0;padding:6px 0 calc(8px + env(safe-area-inset-bottom));gap:6px}.quick-keys button{min-height:44px;font-size:20px;background:var(--card)}
+@media (min-width:821px){.backdrop .modal.sheet.quick{max-width:520px;border-left:1px solid var(--line);border-right:1px solid var(--line)}}
 </style>
 </head>
 <body>
@@ -1903,6 +1928,172 @@ function registrationForm(kind,t,pre={},original){
  else situationAdapter(kind,t,pre);
  const m=$('#modalRoot .modal');if(m?.querySelector('#fSave,#sSave')){m.recordContext={...t,...pre};if(pre.__fixed)fixedFields(m,pre.__fixed);if(kind==='gasto')receiptField(m,t||pre);mountRegistration(m,kind,t,pre);}
 }
+/* ---------- registro rápido: + → monto → toca en qué fue (se guarda) ---------- */
+// La app adivina la categoría y la cuenta con lo que ya registraste (hora, monto, palabras de la nota)
+// y con palabras comunes de Lima. No son favoritos: nada se configura y todo sale del historial.
+const QUICK_RULES={gasto:[
+ {w:'menu almuerzo almorce almuerce cena cene desayuno desayune comida comi restaurante restaurant chifa pollo polleria broaster hamburguesa pizza cafe cafeteria starbucks kfc bembos mcdonalds sanguche sandwich ceviche cevicheria delivery rappi pedidosya lonche juane anticucho anticuchos salchipapa helado',to:['comidas fuera','menu']},
+ {w:'viveres mercado plazavea vea tottus wong vivanda mass tambo oxxo bodega super supermercado makro pan panaderia fruta frutas verdura verduras abarrotes huevos leche arroz azucar aceite carne',to:['viveres']},
+ {w:'taxi uber didi cabify indriver indrive bus combi micro pasaje pasajes colectivo mototaxi movilidad',to:['transporte › bus y taxi','movilidad','bus y taxi']},
+ {w:'tren metropolitano linea corredor recarga',to:['tren y recarga','movilidad']},
+ {w:'gasolina grifo combustible peaje estacionamiento cochera',to:['transporte › otros']},
+ {w:'farmacia inkafarma mifarma botica medicina medicinas pastillas vitaminas remedio jarabe suplemento suplementos',to:['medicinas y suplementos','medicinas']},
+ {w:'doctor doctora consulta medico clinica cita dentista odontologo analisis laboratorio pediatra psicologo psicologa terapia',to:['consultas']},
+ {w:'pension pensiones mensualidad',to:['colegio › pensiones'],top:'hija'},
+ {w:'alimentos manutencion',to:['pension de alimentos'],top:'hija'},
+ {w:'matricula',to:['matricula'],top:'hija'},
+ {w:'utiles libros libro cuaderno cuadernos lista kit lapices mochila',to:['utiles y libros'],top:'hija'},
+ {w:'actividad excursion disfraz kermes festival actuacion',to:['colegio › actividades'],top:'hija'},
+ {w:'colegio',to:['colegio'],top:'hija'},
+ {w:'netflix spotify youtube google icloud chatgpt openai claude disney prime amazon hbo apple suscripcion',to:['digitales','suscripciones']},
+ {w:'entel claro movistar bitel celular plan telefono',to:['plan movil']},
+ {w:'luz agua enel sedapal gas calidda internet cable servicio servicios recibo',to:['casa › servicios']},
+ {w:'alquiler renta cuarto departamento',to:['alquiler']},
+ {w:'gasfitero electricista ferreteria sodimac promart pintura reparacion',to:['casa › mantenimiento']},
+ {w:'ropa polo polos pantalon casaca camisa vestido jean zara',to:['vestimenta › ropa','ropa']},
+ {w:'zapatillas zapatos calzado sandalias',to:['calzado','vestimenta › ropa']},
+ {w:'uniforme buzo',to:['uniformes']},
+ {w:'cine juego juegos concierto teatro entretenimiento',to:['entretenimiento','salidas']},
+ {w:'salida salidas paseo fiesta trago tragos cerveza bar discoteca',to:['salidas']},
+ {w:'juguete juguetes',to:['juguetes'],top:'hija'},
+ {w:'regalo regalos cumpleanos cumple navidad',to:['regalos']},
+ {w:'colecta donacion ofrenda iglesia',to:['apoyo solidario']},
+ {w:'mama papa padres mami papi madre padre',to:['padres › apoyo','apoyo'],top:'padres'},
+ {w:'corte peluqueria barberia barbero shampoo jabon desodorante perfume crema manicure',to:['cuidado personal']},
+ {w:'laptop audifonos cargador mouse teclado tecnologia',to:['tecnologia › equipos','tecnologia']},
+ {w:'curso cursos taller diplomado udemy coursera especializacion capacitacion',to:['cursos y especializacion','cursos y talleres']},
+ {w:'comision comisiones mantenimiento',to:['finanzas › comisiones']},
+ {w:'itf impuesto impuestos sunat',to:['impuestos e itf']},
+ {w:'interes intereses mora',to:['finanzas › intereses']},
+ {w:'coordinacion parental',to:['coordinacion parental'],top:'hija'}],
+ ingreso:[
+ {w:'sueldo salario quincena remuneracion planilla',to:['sueldo']},
+ {w:'gratificacion grati',to:['gratificacion']},
+ {w:'cts',to:['cts']},
+ {w:'bono bonificacion',to:['bonificacion']},
+ {w:'comision comisiones venta',to:['comisiones']},
+ {w:'interes intereses',to:['intereses ganados']},
+ {w:'propina propinas apoyo regalo',to:['propinas y apoyo']},
+ {w:'ganancia premio ocasional',to:['ganancias ocasionales']}]};
+const QUICK_TOPS={hija:'hija adri adriana nena',padres:'mama papa padres mami papi',casa:'casa depa','familia y amigos':'familia amigo amigos amiga primo prima tia tio hermano hermana',personal:'yo personal'};
+const QUICK_INCOME=new Set('sueldo salario quincena recibi cobre ingreso gratificacion grati cts depositaron'.split(' '));
+const QUICK_EXPENSE=new Set('gaste pague compre'.split(' '));
+const QUICK_FILLER=new Set('en con de del por para a al el la los las un una me mi y que gaste pague compre recibi cobre hoy ayer anteayer soles sol dolares dolar usd lucas s/'.split(' '));
+const quickTokens=s=>financeName(s).replace(/[^a-z0-9ñ$/.,]+/g,' ').split(' ').map(x=>x.replace(/^[.,]+|[.,]+$/g,'')).filter(Boolean);
+const quickWords=s=>financeName(s).replace(/[^a-z0-9ñ]+/g,' ').split(' ').filter(w=>w.length>1&&!QUICK_FILLER.has(w)&&!/^\d+$/.test(w));
+function quickAccounts(kind){return S.accounts.filter(a=>!a.archived&&!['porcobrar','porpagar'].includes(a.type)&&!(kind==='ingreso'&&a.type==='tarjeta'));}
+// Busca en el árbol de categorías del usuario el nodo cuyo camino termina como alguno de los candidatos.
+function quickNodes(kind){const out=[];for(const cat of Object.keys(S.cats[kind]||{})){out.push({cat,sub:'',norm:financeName(cat)});for(const sub of catNodes(kind,cat))out.push({cat,sub,norm:financeName(cat+SEP+sub)});}return out;}
+function quickResolve(kind,ends,top,nodes=quickNodes(kind)){const hits=ends.flatMap(end=>{const e=financeName(end);return nodes.filter(n=>n.norm===e||n.norm.endsWith(SEP+e));});
+ return (top&&hits.find(n=>financeName(n.cat)===top))||hits.find(n=>financeName(n.cat)==='personal')||hits[0]||null;}
+function quickParse(text,kind){
+ const out={amount:null,currency:null,acc:null,date:null,kind:null,note:'',used:new Set(),top:null};const tokens=quickTokens(text),words=new Set(tokens);
+ for(const t of tokens){if(QUICK_INCOME.has(t))out.kind='ingreso';if(QUICK_EXPENSE.has(t))out.kind='gasto';}
+ const k=out.kind||kind,accs=quickAccounts(k),cardWords=['tarjeta','tc','credito'].filter(w=>words.has(w));
+ // Cuenta: por las palabras de su nombre (bcp, 1046, ibk, efectivo…). Si coincide con varias, la más usada.
+ const aliases=a=>{const n=quickTokens(a.name).filter(x=>!['tc','banco','cuenta','de'].includes(x));if(a.type==='efectivo')n.push('efectivo','cash','sencillo','billete','monedas');if(n.includes('ibk'))n.push('interbank');if(n.includes('cmr'))n.push('falabella','saga');return [...new Set(n)];};
+ const usage=new Map();txHistory().forEach((t,i)=>usage.set(t.acc,(usage.get(t.acc)||0)+1/(1+i/40)));
+ let best=null;for(const a of accs){const al=aliases(a),hit=al.filter(x=>words.has(x));if(!hit.length)continue;
+  const score=hit.length*10+(a.type==='tarjeta'?(cardWords.length?3:-2):0)+(a.currency==='PEN'?.5:0)+Math.min(2,usage.get(a.id)||0);if(!best||score>best.score)best={a,score,hit};}
+ if(best){out.acc=best.a.id;best.hit.forEach(x=>out.used.add(x));cardWords.forEach(x=>out.used.add(x));}
+ // Monto: el último número que no es parte del nombre de una cuenta. «S/», «soles», «US$», «dólares».
+ let usd=false,pen=false;for(const t of tokens){if(/^(us\$|\$|usd|dolar|dolares)$/.test(t)||/^(us\$|\$)\d/.test(t)||/\d(usd|dolar|dolares)$/.test(t))usd=true;if(/^(s\/\.?|soles|sol|lucas)$/.test(t)||/^s\/\.?\d/.test(t)||/\d(soles|sol)$/.test(t))pen=true;}
+ for(const t of tokens){if(out.used.has(t))continue;const m=t.match(/^(?:s\/\.?|us\$|\$)?(\d+(?:[.,]\d{1,2})?)(?:soles|sol|usd|dolares|dolar|lucas)?$/);if(m){out.amount=r2(+m[1].replace(',','.'));out.amountToken=t;}}
+ if(out.amountToken)out.used.add(out.amountToken);if(usd)out.currency='USD';else if(pen)out.currency='PEN';
+ // Fecha: hoy, ayer, anteayer.
+ const back=words.has('anteayer')?2:words.has('ayer')?1:words.has('hoy')?0:null;if(back!=null){const d=new Date();d.setDate(d.getDate()-back);out.date=`${ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;}
+ for(const [top,list] of Object.entries(QUICK_TOPS))if(list.split(' ').some(w=>words.has(w))){out.top=top;break;}
+ for(const cat of Object.keys(S.cats[k]||{}))if(words.has(financeName(cat).split(' ')[0])&&financeName(cat).split(' ')[0].length>3){out.top=financeName(cat);break;}
+ // Nota: lo que escribiste, sin el monto, la cuenta ni la fecha.
+ const raw=String(text).split(/\s+/).filter(Boolean).filter(p=>{const n=quickTokens(p)[0]||'';return !(out.used.has(n)||/^(hoy|ayer|anteayer|s\/\.?|soles|sol|us\$|\$|usd|dolares|dolar|lucas)$/.test(n));});
+ while(raw.length&&QUICK_FILLER.has(financeName(raw[0])))raw.shift();while(raw.length&&QUICK_FILLER.has(financeName(raw.at(-1))))raw.pop();
+ const note=raw.join(' ').trim();out.note=note?note.charAt(0).toLocaleUpperCase('es-PE')+note.slice(1):'';out.kind=out.kind||null;return out;
+}
+// Sugerencias: historial (más reciente pesa más), a la misma hora, con un monto parecido y con las mismas palabras.
+function quickSuggest(kind,ctx={}){
+ const nodes=quickNodes(kind),key=n=>n.cat+'\u0001'+n.sub,map=new Map(),now=new Date(),hour=now.getHours(),words=quickWords(ctx.note||'');
+ const add=(n,score,why,accId)=>{if(!n)return;const id=key(n);const o=map.get(id)||{cat:n.cat,sub:n.sub,score:0,accs:new Map(),why:new Set()};o.score+=score;if(why)o.why.add(why);if(accId)o.accs.set(accId,(o.accs.get(accId)||0)+score);map.set(id,o);};
+ const valid=new Set(nodes.map(key)),hist=txHistory(kind).filter(t=>t.cat&&!t.opening&&valid.has(t.cat+'\u0001'+(t.sub||'')));
+ hist.forEach(t=>{const age=Math.max(0,daysBetween(t.date.slice(0,10),todayStr())),w=Math.exp(-age/45),n={cat:t.cat,sub:t.sub||''};
+  let s=w;const h=+t.date.slice(11,13);if(Number.isFinite(h)&&Math.abs(h-hour)<=2)s+=.6*w;
+  if(ctx.amount>0&&t.amount>0)s+=1.2*w*Math.exp(-2*Math.abs(Math.log(ctx.amount/t.amount)));
+  const tw=new Set(quickWords(t.note||''));const same=words.filter(x=>tw.has(x)).length;if(same)s+=4*same;
+  add(n,s,same?'nota':'',t.acc);});
+ // Palabras comunes (menú, taxi, farmacia…), mientras el historial todavía no sabe.
+ (QUICK_RULES[kind]||[]).forEach((r,i)=>{const list=r.w.split(' '),hits=words.filter(x=>list.includes(x)).length;if(!hits)return;add(quickResolve(kind,r.to,ctx.top||r.top,nodes),3*hits-i*.01,'palabra');});
+ if(ctx.top)for(const o of map.values())if(financeName(o.cat)===ctx.top)o.score+=1.5;
+ // Para empezar sin historial: lo más común según la hora.
+ const prior=kind==='gasto'?[[['comidas fuera','menu'],hour>=11&&hour<=15?.9:.35],[['transporte › bus y taxi','movilidad'],(hour>=6&&hour<=9)||(hour>=17&&hour<=20)?.8:.3],[['viveres'],.4],[['medicinas y suplementos','medicinas'],.12],[['salidas'],.1],[['padres › apoyo'],.1],[['plan movil'],.08],[['casa › servicios'],.08]]
+  :[[['sueldo'],.5],[['comisiones'],.3],[['propinas y apoyo'],.2],[['intereses ganados'],.1]];
+ prior.forEach(([to,s])=>add(quickResolve(kind,to,ctx.top,nodes),s*.5,''));
+ const fallback=kindAccount(kind),accs=quickAccounts(kind);
+ return [...map.values()].sort((a,b)=>b.score-a.score).slice(0,6).map(o=>{const accId=[...o.accs].sort((a,b)=>b[1]-a[1])[0]?.[0];
+  return {...o,acc:accs.some(a=>a.id===accId)?accId:(accs.find(a=>a.id===fallback)||accs.find(a=>a.type==='efectivo')||accs[0])?.id,strong:o.why.size>0};});
+}
+function quickEntry(kind='gasto',pre={}){
+ if(!['gasto','ingreso'].includes(kind)){situationForm(kind);return;}
+ const accs=quickAccounts(kind);if(!accs.length){txForm(undefined,{type:kind});return;}
+ const st={kind,amount:+pre.amount||0,expr:pre.amount?String(pre.amount):'',currency:pre.currency||null,acc:pre.acc||null,manualAcc:!!pre.acc,date:pre.date||null,note:pre.note||'',top:null,say:'',saving:false};
+ openModal(`<div class="sheethead"><h2>¿Qué pasó?</h2><button class="iconbtn" id="qX" aria-label="Cerrar">${ic('x')}</button></div>
+  <div class="situation-tabs" aria-label="¿Qué pasó?"><button type="button" data-q-kind="gasto">Gasté</button><button type="button" data-q-kind="ingreso">Recibí</button><button type="button" data-q-other="transfer">Moví</button><button type="button" data-q-other="otra">Otra ▾</button></div>
+  <label class="quick-say"><input id="qSay" aria-label="Escribe lo que pasó" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="Escribe: menú 15 efectivo"></label>
+  <div class="quick-head"><div class="quick-amount"><span id="qCur">S/</span><b id="qAmt" class="num">0</b></div><div class="seg two-seg quick-cur" id="qCurSeg"><button type="button" data-cur="PEN">S/</button><button type="button" data-cur="USD">US$</button></div></div>
+  <div class="quick-meta"><label class="quick-pill"><span id="qAccLbl">Sale de</span> <b id="qAccName"></b> ▾<select id="qAcc" aria-label="Cuenta">${accs.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</select></label><label class="quick-pill"><b id="qDateName">Hoy</b> ▾<input type="date" id="qDate" aria-label="Fecha" max="${todayStr()}"></label></div>
+  <div class="quick-note hidden" id="qNote"></div>
+  <div class="quick-band"><span id="qAsk">¿En qué fue?</span><span class="muted">Toca y se guarda</span></div>
+  <div class="quick-sugs" id="qSugs"></div>
+  <div class="quick-links"><button type="button" class="linkbtn" id="qOther">Otra categoría</button><button type="button" class="linkbtn" id="qMore">Más detalles</button></div>
+  <div class="err" id="qErr" role="alert"></div>
+  <div class="keypad quick-keys" id="qKeys">${['7','8','9','⌫','4','5','6','+','1','2','3','−','.','0','00','×'].map(k=>`<button type="button" data-key="${k}"${k==='⌫'?' aria-label="Borrar"':''}>${k}</button>`).join('')}</div>`,m=>{
+  m.classList.add('sheet','quick');const q=s=>m.querySelector(s);let sugs=[];
+  const accNow=()=>st.manualAcc||st.parsedAcc?(st.acc||st.parsedAcc):null;
+  const curNow=()=>st.currency||acc(accNow()||sugs[0]?.acc)?.currency||'PEN';
+  function paint(){
+   m.querySelectorAll('[data-q-kind]').forEach(b=>b.classList.toggle('on',b.dataset.qKind===st.kind));
+   q('#qAccLbl').textContent=st.kind==='ingreso'?'Entra a':'Sale de';q('#qAsk').textContent=st.kind==='ingreso'?'¿Qué fue?':'¿En qué fue?';
+   sugs=quickSuggest(st.kind,{amount:st.amount,note:st.note,top:st.top});
+   const chosen=accNow();const shown=chosen||sugs[0]?.acc;q('#qAcc').value=shown||'';q('#qAccName').textContent=shown?accName(shown):'Elige';
+   const cur=curNow();q('#qCur').textContent=cur==='USD'?'US$':'S/';m.querySelectorAll('[data-cur]').forEach(b=>b.classList.toggle('on',b.dataset.cur===cur));
+   q('#qAmt').textContent=st.expr&&/[+−×]/.test(st.expr)?st.expr.replace(/([+−×])/g,' $1 '):st.amount?money(st.amount,cur).replace(/^(S\/|US\$)\s*/,''):'0';
+   const d=st.date?st.date.slice(0,10):todayStr(),back=daysBetween(d,todayStr());q('#qDateName').textContent=back===0?'Hoy':back===1?'Ayer':fmtD(d,{day:'numeric',month:'short'});q('#qDate').value=d;
+   q('#qNote').classList.toggle('hidden',!st.note);q('#qNote').textContent=st.note?'Nota: '+st.note:'';
+   // Cada fila dice para quién es y, solo si es otra, la cuenta que usarías.
+   q('#qSugs').innerHTML=sugs.map((s,i)=>{const label=displayLabel(pathLast(s.sub)||s.cat),useAcc=chosen||s.acc,line=[s.sub?displayLabel(s.cat):'',useAcc!==shown?accName(useAcc):''].filter(Boolean).join(' · ');
+    return `<button type="button" class="quick-sug${i===0&&(s.strong||st.amount)?' top':''}" data-i="${i}"><b>${esc(label)}</b>${line?`<span>${esc(line)}</span>`:''}</button>`;}).join('')||'<p class="hint">Elige «Otra categoría».</p>';
+  }
+  function setExpr(e){st.expr=e;const n=calculateAmount(e||'0');st.amount=Number.isFinite(n)&&n>0?r2(n):0;q('#qErr').textContent='';paint();}
+  function fromText(){const p=quickParse(q('#qSay').value,st.kind);st.say=q('#qSay').value;
+   if(p.kind&&p.kind!==st.kind){st.kind=p.kind;if(!st.manualAcc)st.acc=null;}
+   if(p.amount!=null){st.expr=String(p.amount);st.amount=p.amount;}else if(st.fromSay){st.expr='';st.amount=0;}st.fromSay=p.amount!=null;
+   st.parsedAcc=p.acc;if(p.currency)st.currency=p.currency;else if(st.sayCur)st.currency=null;st.sayCur=!!p.currency;
+   st.date=p.date||(st.sayDate?null:st.date);st.sayDate=!!p.date;st.note=p.note;st.top=p.top;q('#qErr').textContent='';paint();}
+  async function commit(s){if(st.saving)return;if(!(st.amount>0)){q('#qErr').textContent='Escribe el monto.';return;}
+   const o={type:st.kind,amount:st.amount,currency:curNow(),acc:accNow()||s.acc,cat:s.cat,sub:s.sub,note:st.note,date:st.date||nowLocal()};
+   if(o.currency!==(acc(o.acc)?.currency||'PEN')&&o.currency==='PEN'&&acc(o.acc)?.currency==='USD')o.currency='USD';
+   st.saving=true;const before=new Set(S.tx.map(t=>t.id));rememberAccount(o.type,o.acc);
+   txForm(undefined,o);const f=$('#modalRoot .modal');try{await f?.querySelector('#fSave')?.onclick?.();}catch(_){}
+   st.saving=false;if(f?.isConnected)return; // Si falta algo (por ejemplo, confirmar si es devolución), queda abierto el formulario completo.
+   const t=S.tx.find(x=>!before.has(x.id));if(!t)return;
+   toast(`Guardado · ${currencyAmount(t.amount,txCurrency(t))} · ${displayLabel(pathLast(t.sub)||t.cat)} · ${accName(t.acc)}${budgetAlert(t)}`,6000,{label:'Deshacer',fn:()=>{if(!S.tx.some(x=>x.id===t.id))return;S.tx=S.tx.filter(x=>x.id!==t.id);save();render();toast('Registro deshecho');}});}
+  function full(panel){const o={type:st.kind,currency:curNow(),acc:accNow()||sugs[0]?.acc,note:st.note,date:st.date||nowLocal()};if(st.amount>0)o.amount=st.amount;else o.__direct=true;
+   txForm(undefined,o);const f=$('#modalRoot .modal');if(panel&&f?.engine)f.engine.open(panel);}
+  m.onclick=e=>{const b=e.target.closest('button');if(!b||!m.contains(b))return;
+   if(b.dataset.qKind){if(b.dataset.qKind!==st.kind){st.kind=b.dataset.qKind;if(!st.manualAcc||!quickAccounts(st.kind).some(a=>a.id===st.acc)){st.manualAcc=false;st.acc=null;}paint();}return;}
+   if(b.dataset.qOther){if(b.dataset.qOther==='otra')otherSituations();else situationForm(b.dataset.qOther,null,st.amount?{amount:st.amount}:{});return;}
+   if(b.dataset.cur){st.currency=b.dataset.cur;paint();return;}
+   if(b.dataset.key){const k=b.dataset.key;let e=st.expr;if(st.fromSay){st.fromSay=false;}e=k==='⌫'?e.slice(0,-1):e+k;if(/^[+−×]/.test(e))e=e.slice(1);setExpr(e);return;}
+   if(b.dataset.i){commit(sugs[+b.dataset.i]);return;}};
+  q('#qX').onclick=e=>{e.stopPropagation();closeModal();};q('#qOther').onclick=e=>{e.stopPropagation();full('categoria');};q('#qMore').onclick=e=>{e.stopPropagation();full();};
+  q('#qAcc').onchange=()=>{st.acc=q('#qAcc').value;st.manualAcc=true;paint();};
+  q('#qDate').onchange=()=>{const v=q('#qDate').value;if(v)st.date=v+'T'+nowLocal().slice(11);paint();};
+  q('#qSay').oninput=fromText;q('#qSay').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(sugs[0])commit(sugs[0]);}};
+  // Teclado de la PC: números al monto; letras empiezan a escribir lo que pasó; Enter guarda la primera sugerencia.
+  KEYPAD=e=>{if(!m.isConnected){KEYPAD=null;return false;}if(e.ctrlKey||e.metaKey||e.altKey)return false;if(e.key==='Enter'){if(sugs[0])commit(sugs[0]);return true;}
+   if(/^[a-zñáéíóú]$/i.test(e.key)){const i=q('#qSay');i.focus();i.value+=e.key;fromText();return true;}
+   const k=({'*':'×','x':'×','-':'−',',':'.','Backspace':'⌫','Delete':'⌫'})[e.key]||e.key;const b=q(`#qKeys [data-key="${CSS.escape(k)}"]`);if(!b)return false;b.click();return true;};
+  paint();if(st.note)q('#qSay').value=st.note;
+ });
+}
 function situationChoices(k){const short={gasto:'Gasté',ingreso:'Recibí',transfer:'Moví'},compact={reembolso:'Me lo devuelven',cobro:'Me devolvieron',prestamo_dado:'Presté',prestamo_recibido:'Me prestaron',pago_tarjeta:'Pagué tarjeta',pago_deuda:'Pagué deuda',ajuste:'Cuadrar',edu_devolucion:'Bonificación'};
  return `<div class="situation-tabs" aria-label="¿Qué pasó?">${['gasto','ingreso','transfer'].map(id=>`<button type="button" data-act="situation" data-kind="${id}" class="${id===k?'on':''}">${short[id]}</button>`).join('')}<button type="button" data-act="otherSituations" class="${short[k]?'':'on'}">${short[k]?'Otra':esc(compact[k]||SITUATIONS[k]?.label||'Otra')} ▾</button></div>`;
 }
@@ -2763,7 +2954,7 @@ async function doAct(d){
     case 'cseg':ui.cseg=d.seg;if(ui.tab!=='cuentas')navigate('cuentas');cJump();break;
     case 'accPrev':ui.accMonth=shiftMonth(ui.accMonth||ui.month,-1);render();break;
     case 'accNext':ui.accMonth=shiftMonth(ui.accMonth||ui.month,1);render();break;
-    case 'accTx':{const a=acc(d.id);if(!a)break;txFormWith(d.type==='transfer'?{type:'transfer',acc:a.id}:{type:d.type,acc:a.id});break;}
+    case 'accTx':{const a=acc(d.id);if(!a)break;if(['gasto','ingreso'].includes(d.type))quickEntry(d.type,{acc:a.id});else txFormWith(d.type==='transfer'?{type:'transfer',acc:a.id}:{type:d.type,acc:a.id});break;}
     case 'editMinimum':await editMinimum(d.id);break;
     case 'editStatement':await editStatement(d.id);break;
     case 'addDebt':addWizard(['tarjeta','prestamo']);break;
@@ -2799,7 +2990,7 @@ async function doAct(d){
     case 'statsUp':ui.statsNode=d.cat?{type:ui.statsType==='ingreso'?'ingreso':'gasto',cat:d.cat,path:d.path||''}:null;render();break;
     case 'statsMovs':ui.f={q:'',type:'',acc:'',cat:d.cat,sub:d.path||''};ui.movMode='diario';navigate('movs');break;
     case 'budOpen':ui.budOpen??={};ui.budOpen[d.key]=!ui.budOpen[d.key];render();break;
-    case 'newTx':if(!S.accounts.length){toast('Primero crea una cuenta');break;}txForm();break;
+    case 'newTx':if(!S.accounts.length){toast('Primero crea una cuenta');break;}quickEntry();break;
     case 'reconcile':reconcileForm({accId:d.id});break;
     case 'situation':if(d.kind==='gasto')txForm();else situationForm(d.kind,null,{person:d.person,rel:d.rel,to:d.to,amount:d.amt});break;
     case 'editTx':{const t=S.tx.find(t=>t.id===d.id);if(t?.opening){movementDetail(t.id);break;}if(['comprobante','edu_devolucion'].includes(txKind(t)))situationForm(txKind(t),t);else if(t.kind&&!['gasto','ingreso','transfer'].includes(t.kind))situationForm(t.kind,t);else txForm(t);break;}

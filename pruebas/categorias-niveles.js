@@ -67,7 +67,7 @@ const link='#cargar-'+Buffer.from(JSON.stringify({app:'mis-finanzas-carga',v:1,f
   assert.match(await p.textContent('#balancesErr'),/ya están ordenadas por niveles/);await p.click('#balancesCancel');
 
   // Registro nivel por nivel: Hija › Educación › Colegio › Pensiones.
-  await p.click('.fab');await p.waitForSelector('.entry-panel .keypad');
+  await p.evaluate(()=>txForm());await p.waitForSelector('.entry-panel .keypad');
   for(const k of ['2','5','0'])await p.click(`.keypad [data-key="${k}"]`);await p.click('.entry-panel .btn.primary.block');
   await p.click('.entry-panel [data-c="HIJA"]');await p.waitForSelector('.entry-panel #subChips [data-s="EDUCACIÓN"]');
   await p.click('.entry-panel [data-s="EDUCACIÓN"]');await p.waitForSelector('.entry-panel [data-s="EDUCACIÓN › COLEGIO"]');

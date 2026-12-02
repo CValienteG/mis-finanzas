@@ -31,7 +31,7 @@ const {start,create,assert}=require('../helpers');const seed=require('./seed');
  // Tengo
  await p.click('[data-act="cseg"][data-seg="tengo"] >> nth=1');await p.screenshot({path:OUT+'b9-tengo.png',fullPage:true});assert.ok(await p.locator('.debt-row[data-act="openAccount"][data-id="b1"]').count());
  // registrar desde la página de la cuenta usa esa cuenta
- await p.click('.debt-row[data-id="ef"]');await p.click('[data-act="accTx"][data-type="gasto"]');await p.waitForSelector('[data-field="cuenta"]');assert.match(await p.textContent('[data-field="cuenta"]'),/EFECTIVO/);
+ await p.click('.debt-row[data-id="ef"]');await p.click('[data-act="accTx"][data-type="gasto"]');await p.waitForSelector('#qAccName');assert.equal(await p.textContent('#qAccName'),'EFECTIVO');
  await p.evaluate(()=>{for(let i=0;i<4&&$('#bd');i++)closeModal();navigate('mas');});await p.screenshot({path:OUT+'b9-mas.png',fullPage:true});
  assert.match(await p.textContent('.rc-grid'),/Pagos fijos[\s\S]*Presupuesto[\s\S]*Metas[\s\S]*Personas y empresas[\s\S]*Categorías[\s\S]*Ajustes/);
  console.log('OK estructura de cuentas; errores:',env.errors);}finally{await env.close();}})();

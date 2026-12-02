@@ -5,7 +5,7 @@ const {start,create,assert}=require('../helpers');const seed=require('./seed');
  await p.clock.setFixedTime(new Date('2026-11-22T15:00:00Z'));await p.reload();await create(p);await seed(p);
  await p.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
  // 1. teclado de la PC en el monto
- await p.click('.fab');await p.waitForSelector('.keypad');await p.keyboard.type('12,5+3');let disp=await p.textContent('.calculator-display');assert.equal(disp,'12.5+3');
+ await p.evaluate(()=>txForm());await p.waitForSelector('.keypad');await p.keyboard.type('12,5+3');let disp=await p.textContent('.calculator-display');assert.equal(disp,'12.5+3');
  await p.keyboard.press('Backspace');await p.keyboard.type('7');await p.keyboard.press('Enter');
  const val=await p.evaluate(()=>document.querySelector('[data-field="monto"] b').textContent);assert.match(val,/19\.50/);
  console.log('monto con teclado:',val);

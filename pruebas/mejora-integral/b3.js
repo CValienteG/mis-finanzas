@@ -22,7 +22,7 @@ const {start,create,assert}=require('../helpers');const seed=require('./seed');
  // presupuesto previo intacto (no cambia el modelo)
  assert.equal(await p.evaluate(()=>S.settings.budgets.subgasto['PERSONAL|ALIMENTACIÓN']),150);
  // aviso al registrar
- await p.evaluate(()=>{navigate('resumen');});await p.click('.fab');await p.waitForSelector('.keypad');await p.keyboard.type('20');await p.keyboard.press('Enter');
+ await p.evaluate(()=>{navigate('resumen');});await p.evaluate(()=>txForm());await p.waitForSelector('.keypad');await p.keyboard.type('20');await p.keyboard.press('Enter');
  await p.evaluate(()=>{const c=document.querySelector('#fCat');c.value='PERSONAL';c.dispatchEvent(new Event('change',{bubbles:true}));const s=document.querySelector('#fSub');s.value='ALIMENTACIÓN › VÍVERES';s.dispatchEvent(new Event('change',{bubbles:true}));});
  await p.evaluate(()=>document.querySelector('#fSave').click());await p.waitForSelector('.toast');const t=await p.textContent('.toast');console.log('toast:',t);assert.match(t,/Te pasaste en Alimentación/);
  await p.evaluate(()=>navigate('budget'));await p.waitForTimeout(200);await p.screenshot({path:OUT+'b3-final.png',fullPage:true});
