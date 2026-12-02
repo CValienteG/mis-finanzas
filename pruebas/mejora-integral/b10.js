@@ -3,7 +3,7 @@ const {start,create,assert}=require('../helpers');const seed=require('./seed');
 (async()=>{const env=await start();try{const p=await env.page({viewport:{width:360,height:780},colorScheme:'dark',deviceScaleFactor:1});
  await p.clock.setFixedTime(new Date('2026-11-30T15:00:00Z'));await p.reload();await create(p);await seed(p);
  await p.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));
- const open=async amt=>{await p.evaluate(()=>situationForm('pago_deuda'));await p.waitForSelector('#sDebt');
+ const open=async amt=>{await p.evaluate(()=>situationForm('pago_deuda'));await p.waitForSelector('#sDebt',{state:'attached'});
   await p.evaluate(()=>{const s=document.querySelector('#sDebt');const o=[...s.options].find(o=>/PRÉSTAMO IBK/.test(o.textContent));s.value=o.value;s.dispatchEvent(new Event('change',{bubbles:true}));});
   await p.evaluate(v=>{const a=document.querySelector('#sAmt');a.value=v;a.dispatchEvent(new Event('input',{bubbles:true}));},amt);await p.waitForTimeout(100);};
  // 1) Exceso chico: intereses acumulados, sin pedir confirmación.

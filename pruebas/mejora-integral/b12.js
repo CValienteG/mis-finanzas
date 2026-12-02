@@ -31,14 +31,28 @@ const OUT=path.join(__dirname,'..','resultados-registro-rapido');fs.mkdirSync(OU
   // 4) Recibí: «sueldo» cambia a ingreso.
   await p.fill('#qSay','sueldo 4200');await p.waitForTimeout(100);assert.equal(await p.evaluate(()=>document.querySelector('[data-q-kind="ingreso"]').classList.contains('on')),true);
   assert.equal(await p.textContent('.quick-sug[data-i="0"] b'),'Sueldo');
-  // 5) Otra categoría abre el formulario completo con el monto y la categoría por elegir; volver regresa al registro rápido.
-  await p.fill('#qSay','');await p.click('[data-q-kind="gasto"]');for(const k of ['9'])await p.click(`#qKeys [data-key="${k}"]`);
-  await p.click('#qOther');await p.waitForSelector('.entry-panel #catChips');assert.match(await p.evaluate(()=>document.querySelector('[data-field="monto"] b').textContent),/9\.00/);
-  for(let i=0;i<3&&!await p.evaluate(()=>!!document.querySelector('#qKeys'));i++){await p.evaluate(()=>navBack());await p.waitForTimeout(250);}
-  assert.ok(await p.evaluate(()=>!!document.querySelector('#qKeys')),'volver debe regresar al registro rápido');
-  // 6) Dólares: «us$ 20 claude».
-  await p.fill('#qSay','us$ 20 claude tc ibk');await p.waitForTimeout(100);assert.equal(await p.textContent('#qCur'),'US$');
-  await p.click('.quick-sug[data-i="0"]');await p.waitForSelector('.toast');const t3=await p.evaluate(()=>S.tx.find(t=>t.note==='Claude'));assert.equal(t3.currency,'USD');assert.equal(t3.acc,'t1');
+  // 5) Otra categoría: el árbol dentro del registro rápido; al elegir vuelve con la cuenta que ya estaba y pide revisar.
+  await p.fill('#qSay','');await p.click('[data-q-kind="gasto"]');
+  await p.click('#qAccBtn');await p.waitForSelector('#qAccs:not(.hidden) .quick-acc');
+  const accRowH=await p.evaluate(()=>document.querySelector('#qAccs').getBoundingClientRect().height);assert.ok(accRowH<60,'la fila de cuentas debe ser corta: '+accRowH);
+  await p.click('#qAccs [data-acc="b2"]');assert.equal(await p.textContent('#qAccName'),'BCP 7081');assert.equal(await p.isVisible('#qAccs'),false);
+  await p.click('#qKeys [data-key="9"]');await p.click('#qOther');await p.waitForSelector('#qTree .quick-node');assert.equal(await p.isVisible('#qKeys'),false);
+  await p.click('#qTree .quick-node:has-text("Hija")');await p.click('#qTree .quick-node:has-text("Recreación")');await p.screenshot({path:path.join(OUT,`${w}-${cs}-3.png`)});
+  await p.click('#qTree .quick-node:has-text("Juguetes")');await p.waitForSelector('#qCheck:not(.hidden)');
+  assert.match(await p.textContent('#qCheckMain'),/Gasto de S\/\s9\.00 en Hija › Recreación › Juguetes/);assert.match(await p.textContent('#qCheckSub'),/Sale de BCP 7081/);
+  await p.screenshot({path:path.join(OUT,`${w}-${cs}-4.png`)});
+  await p.click('#qSave');await p.waitForSelector('.toast');const t5=await p.evaluate(()=>S.tx.find(t=>t.amount===9));assert.equal(t5.acc,'b2');assert.equal(t5.sub,'RECREACIÓN › JUGUETES');
+  // En el formulario completo, si la cuenta ya vino elegida, después de la categoría no se vuelve a pedir.
+  await p.evaluate(()=>{txForm(undefined,{type:'gasto',amount:5,acc:'b1'});$('#modalRoot .modal').engine.open('categoria');});
+  await p.click('#catChips [data-c="PERSONAL"]');await p.waitForTimeout(150);
+  const panel=await p.evaluate(()=>document.querySelector('.entry-panel:not(.hidden) .panel-head b')?.textContent||'');assert.notEqual(panel,'Cuenta');
+  await p.evaluate(()=>{for(let i=0;i<5&&$('#bd');i++)closeModal();});
+  // 6) Al escribir, tocar elige y se revisa antes de guardar: «us$ 20 claude tc ibk».
+  await p.click('.fab');await p.fill('#qSay','us$ 20 claude tc ibk');await p.waitForTimeout(100);assert.equal(await p.textContent('#qCur'),'US$');
+  assert.match(await p.textContent('#qCheckMain'),/Gasto de US\$\s20\.00 en /);assert.match(await p.textContent('#qCheckSub'),/TC IBK 1174.*nota «Claude»/);
+  const n6=await p.evaluate(()=>S.tx.length);await p.click('.quick-sug[data-i="1"]');assert.equal(await p.evaluate(()=>S.tx.length),n6,'con texto, tocar una sugerencia solo la elige');
+  const chosen=await p.textContent('.quick-sug[data-i="1"] b');assert.match(await p.textContent('#qCheckMain'),new RegExp(chosen.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
+  await p.click('#qSave');await p.waitForSelector('.toast');const t3=await p.evaluate(()=>S.tx.find(t=>t.note==='Claude'));assert.equal(t3.currency,'USD');assert.equal(t3.acc,'t1');
   // 7) Sin monto no se guarda.
   await p.click('.fab');await p.click('.quick-sug[data-i="0"]');assert.match(await p.textContent('#qErr'),/monto/);
   await p.evaluate(()=>closeModal());await p.context().close();}

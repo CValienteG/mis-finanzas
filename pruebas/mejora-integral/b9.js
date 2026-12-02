@@ -5,8 +5,8 @@ const {start,create,assert}=require('../helpers');const seed=require('./seed');
  await p.clock.setFixedTime(new Date('2026-11-25T22:30:00Z'));await p.reload();await create(p);await seed(p);
  await p.evaluate(()=>{S.people.push({id:'pe3',name:'SBP',kind:'empresa',u:1});S.tx.push({id:'pr1',kind:'prestamo_recibido',type:'transfer',person:'pe3',acc:'b1',amount:2100,currency:'PEN',pen:2100,date:'2026-11-25T08:00',note:'Adelanto',dueDate:'2026-12-15',u:1});sortTx();save();document.querySelectorAll('.toast').forEach(t=>t.remove());navigate('resumen');});
  await p.screenshot({path:OUT+'b9-inicio.png',fullPage:true});
- // Inicio v39: solo saldos, «Por hacer» y el mes; nada repetido
- await p.evaluate(()=>navigate('resumen'));{const v=await p.textContent('#view');assert.match(v,/En tus cuentas[\s\S]*Debes[\s\S]*Por hacer[\s\S]*Ingresos[\s\S]*Gastos[\s\S]*Te queda/);assert.doesNotMatch(v,/Deudas pendientes|Próximos pagos \(7 días\)|Últimos movimientos/);}
+ // Inicio v44: tu dinero hoy, «Por hacer» y el mes de hoy, en frases; nada repetido
+ await p.evaluate(()=>navigate('resumen'));{const v=await p.textContent('#view');assert.match(v,/Tu dinero hoy[\s\S]*Tienes para gastar[\s\S]*Debes[\s\S]*Por hacer[\s\S]*cómo vas[\s\S]*Gastaste[\s\S]*Recibiste/);assert.doesNotMatch(v,/Deudas pendientes|Próximos pagos \(7 días\)|Últimos movimientos/);}
  // Inicio v39: «Mis cuentas» es opcional (Personalizar inicio); cada fila abre la cuenta
  await p.evaluate(()=>{S.settings.home2={shown:['cuentas']};save();render();});
  const blocks=await p.$$eval('#view > section, #view > .card',els=>els.slice(0,3).map(e=>e.querySelector('h3')?.textContent||e.className));console.log(blocks);
@@ -19,7 +19,7 @@ const {start,create,assert}=require('../helpers');const seed=require('./seed');
  // volver → Inicio
  await p.evaluate(()=>navBack());await p.waitForTimeout(300);assert.equal(await p.evaluate(()=>ui.tab),'resumen');
  // Debes en Inicio → Cuentas › Debo
- await p.click('.home-summary [data-tab="deudas"]');await p.waitForTimeout(200);assert.equal(await p.evaluate(()=>ui.tab),'cuentas');assert.ok(await p.evaluate(()=>{const r=$('#sec-debo').getBoundingClientRect();return r.top<120&&r.top>=0;}));
+ await p.click('.hplain [data-tab="deudas"]');await p.waitForTimeout(200);assert.equal(await p.evaluate(()=>ui.tab),'cuentas');assert.ok(await p.evaluate(()=>{const r=$('#sec-debo').getBoundingClientRect();return r.top<120&&r.top>=0;}));
  await p.screenshot({path:OUT+'b9-debo.png',fullPage:true});
  assert.match(await p.textContent('#view'),/Empresas y bancos/);
  await p.click('.debt-row[data-id="t2"]');assert.equal(await p.evaluate(()=>ui.tab),'cuenta');await p.screenshot({path:OUT+'b9-tarjeta.png',fullPage:true});
