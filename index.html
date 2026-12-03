@@ -2622,8 +2622,24 @@ function homeVisible(id){const cfg=S.settings.home2||{};if((cfg.hidden||[]).incl
 function homeLayout(){const cfg=S.settings.home2||{},known=HOME_BLOCKS.map(b=>b[0]),order=(cfg.order||[]).filter(id=>known.includes(id));
  for(const id of known)if(!order.includes(id)){const i=known.indexOf(id),prev=known.slice(0,i).reverse().find(x=>order.includes(x));order.splice(prev?order.indexOf(prev)+1:0,0,id);}
  return order.filter(homeVisible);}
-function homeSummary(){const n=netWorth(),edu=typeof educationAccount==='function'?educationAccount():null,cell=(tab,label,value,cls='')=>`<div class="tap" data-act="goto" data-tab="${tab}"><div class="lbl">${label}</div><div class="val num ${cls}">${value}</div></div>`;
- return `<section class="home-summary"><div class="sumline">${cell('tienes','Tienes',money(n.act))}${cell('deudas','Debes',money(n.pas),n.pas>.005?'neg':'muted')}${cell('neto','Neto',money(n.act-n.pas))}</div>${n.retained>.005?`<button class="linkbtn small retained" ${edu?`data-act="accountDetail" data-id="${esc(edu.id)}"`:'data-act="goto" data-tab="cuentas"'}>Ahorro retenido ${money(n.retained)} ›</button>`:''}</section>`;}
+// Desglose de los totales de Inicio: qué cuentas y personas forman cada cifra.
+function breakdownAccounts(side){const b=balances();return S.accounts.filter(a=>!a.noDisponible&&(side==='assets'?!LIAB.has(a.type):LIAB.has(a.type))&&Math.abs(b[a.id]||0)>=.005).map(a=>{const raw=side==='assets'?(b[a.id]||0):-(b[a.id]||0);return {name:a.name,v:toPEN(raw,a.currency),orig:a.currency==='USD'?currencyAmount(raw,'USD'):''};});}
+function breakdownPeople(side){return (S.people||[]).map(p=>({name:p.name,v:personRelations(p.id).reduce((s,r)=>s+toPEN(personAmounts([r])[side],r.currency),0)})).filter(x=>x.v>.005);}
+function breakdownForm(k){
+  const titles={tienes:'Tienes',cash:'Tienes para gastar',debes:'Debes',tedeben:'Te deben'};
+  const hints={tienes:'Lo que suma tu dinero disponible más lo que te deben. El ahorro retenido no se cuenta.',cash:'Efectivo y bancos con saldo. El ahorro retenido no se cuenta.',debes:'Tarjetas, préstamos y lo que le debes a personas o empresas.',tedeben:'Personas y empresas que te tienen que pagar.'};
+  const sum=a=>a.reduce((s,x)=>s+x.v,0);
+  const sec=(t,rows)=>`<div class="grouphdr"><span>${t}</span><span class="num">${money(sum(rows))}</span></div>`+(rows.length?`<div class="card list">${rows.map(x=>`<div class="debt-row"><div class="l"><b>${esc(x.name)}</b>${x.orig?`<span class="small muted">${esc(x.orig)}</span>`:''}</div><div class="r"><b class="num">${money(x.v)}</b></div></div>`).join('')}</div>`:'<p class="hint">Nada por aquí.</p>');
+  const assets=breakdownAccounts('assets'),debts=breakdownAccounts('liab'),owe=breakdownPeople('receivable'),payable=breakdownPeople('payable');
+  let body;
+  if(k==='tienes')body=sec('Cuentas (efectivo y bancos)',assets)+sec('Te deben',owe);
+  else if(k==='cash')body=sec('Cuentas (efectivo y bancos)',assets);
+  else if(k==='debes')body=sec('Tarjetas y préstamos',debts)+sec('Le debes a personas y empresas',payable);
+  else body=sec('Personas y empresas',owe);
+  openModal(`<h2>${titles[k]||'Desglose'}</h2><p class="hint">${hints[k]||''}</p>${body}<div class="actions"><button class="btn primary" id="bdDone">Cerrar</button></div>`,m=>m.querySelector('#bdDone').onclick=closeModal);
+}
+function homeSummary(){const n=netWorth(),edu=typeof educationAccount==='function'?educationAccount():null,cell=(tab,label,value,cls='')=>`<div class="tap" data-act="goto" data-tab="${tab}"><div class="lbl">${label}</div><div class="val num ${cls}">${value}</div></div>`,bd=(k,label,value,cls='')=>`<div class="tap" data-act="breakdown" data-k="${k}"><div class="lbl">${label}</div><div class="val num ${cls}">${value}</div></div>`;
+ return `<section class="home-summary"><div class="sumline">${bd('tienes','Tienes',money(n.act))}${bd('debes','Debes',money(n.pas),n.pas>.005?'neg':'muted')}${cell('neto','Neto',money(n.act-n.pas))}</div>${n.retained>.005?`<button class="linkbtn small retained" ${edu?`data-act="accountDetail" data-id="${esc(edu.id)}"`:'data-act="goto" data-tab="cuentas"'}>Ahorro retenido ${money(n.retained)} ›</button>`:''}</section>`;}
 // ---------- Inicio (v39) ----------
 // 1) Cuánto tienes en tus cuentas y cuánto debes. 2) «Por hacer»: lo que hay que pagar, abonar o confirmar en 7 días,
 // cada fila con un verbo y su fecha en palabras. 3) El mes, con la misma franja que Movimientos.
@@ -2652,10 +2668,10 @@ function homeCore(){const n=netWorth(),pt=peopleTotals(),today=todayStr(),mk=per
  const cards=liabs().filter(a=>!a.archived),debtAccs=cards.filter(a=>Math.abs(b[a.id]||0)>=.005);
  // 1) Tu dinero
  const money1=[
-  homeRow({title:'Tienes para gastar',sub:used.length?`Suma de efectivo y bancos (${used.length} ${used.length===1?'cuenta':'cuentas'} con saldo)`:'Efectivo y bancos. Aún no pusiste cuánto tienes.',amount:money(cash),cls:cash<-.005?'neg':'',attrs:'data-tab="cuentas"'}),
+  homeRow({title:'Tienes para gastar',sub:used.length?`Suma de efectivo y bancos (${used.length} ${used.length===1?'cuenta':'cuentas'} con saldo)`:'Efectivo y bancos. Aún no pusiste cuánto tienes.',amount:money(cash),cls:cash<-.005?'neg':'',act:'breakdown',attrs:'data-k="cash"'}),
   ...negs.map(a=>homeRow({dot:'late',title:`${esc(a.name)} quedó en ${money2(b[a.id],a.currency)}`,sub:'Falta poner cuánto tenías. Toca y escribe tu saldo de hoy.',act:'reconcile',attrs:`data-id="${esc(a.id)}"`})),
-  homeRow({title:n.pas>.005?'Debes':'No debes nada registrado',sub:n.pas>.005?`${[debtAccs.length?debtAccs.map(a=>a.name).slice(0,3).join(', '):'',pt.payable>.005?'personas y empresas':''].filter(Boolean).join(' y ')}`:(cards.length?'Si tus tarjetas o el préstamo tienen deuda, escríbela en Cuentas.':''),amount:n.pas>.005?money(n.pas):'',cls:'neg',attrs:'data-tab="deudas"'}),
-  pt.receivable>.005?homeRow({title:'Te deben',sub:'Personas y empresas que te tienen que pagar',amount:money(pt.receivable),cls:'pos',attrs:'data-tab="medeben"'}):'',
+  homeRow({title:n.pas>.005?'Debes':'No debes nada registrado',sub:n.pas>.005?`${[debtAccs.length?debtAccs.map(a=>a.name).slice(0,3).join(', '):'',pt.payable>.005?'personas y empresas':''].filter(Boolean).join(' y ')}`:(cards.length?'Si tus tarjetas o el préstamo tienen deuda, escríbela en Cuentas.':''),amount:n.pas>.005?money(n.pas):'',cls:'neg',act:'breakdown',attrs:'data-k="debes"'}),
+  pt.receivable>.005?homeRow({title:'Te deben',sub:'Personas y empresas que te tienen que pagar',amount:money(pt.receivable),cls:'pos',act:'breakdown',attrs:'data-k="tedeben"'}):'',
   n.retained>.005?homeRow({title:'Ahorro que no puedes usar aún',sub:'Por ejemplo, la bonificación que te devuelven en enero',amount:money(n.retained),attrs:'data-tab="cuentas"'}):''].join('');
  // 2) Por hacer
  const todoRow=e=>{const amt=e.kind==='education'||!(e.amount>.005)?'':money(e.nativeAmount??e.amount,e.currency||'PEN');let sub=e.sub||'';
@@ -3035,6 +3051,7 @@ async function doAct(d){
     case 'hideInstall':{let p={};try{p=JSON.parse(lsGet(PREF_KEY)||'{}')}catch(_){}p.hideInstall=true;lsSet(PREF_KEY,JSON.stringify(p));render();break;}
     case 'privacy':PRIV=!PRIV;try{localStorage.setItem('misfinanzas_privado',PRIV?'1':'0')}catch{}render();toast(PRIV?'Montos ocultos en este equipo':'Montos visibles');break;
     case 'lock':await saving;await persist();if(S?.sync?.token){clearTimeout(SYNC.timer);await syncNow();}showLock();break;
+    case 'breakdown':breakdownForm(d.k);break;
     case 'homeMovs':ui.month=periodKey(nowLocal());ui.monthAuto=true;ui.movMode='diario';navigate('movs');break;
     case 'mprev':ui.month=shiftMonth(ui.month,-1);ui.monthAuto=ui.month===periodKey(nowLocal());render();break;
     case 'mnext':ui.month=shiftMonth(ui.month,1);ui.monthAuto=ui.month===periodKey(nowLocal());render();break;
